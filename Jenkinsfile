@@ -1,19 +1,87 @@
-stage('Python Setup') {
-    steps {
-        echo 'Setting up Python virtual environment'
 
-        sh '''
-            set -e
+pipeline {
+    agent any
 
-            python3 --version
+    environment {
+        APP_NAME = 'python-appengine-cicd'
+        APP_ENV = 'development'
+        GCP_PROJECT_ID = 'ranjith-project-515105'
+    }
 
-            rm -rf .venv
+    stages {
 
-            python3 -m venv .venv
+        stage('Checkout') {
+            steps {
+                echo 'Checking out source code'
+                checkout scm
+            }
+        }
 
-            .venv/bin/python -m pip install --upgrade pip
+        stage('Python Setup') {
+            steps {
+                echo 'Setting up Python environment'
 
-            .venv/bin/python -m pip install -r requirements.txt
-        '''
+                sh '''
+                    set -e
+
+                    python3 --version
+
+                    rm -rf .venv
+
+                    python3 -m venv .venv
+
+                    .venv/bin/python -m pip install --upgrade pip
+
+                    .venv/bin/python -m pip install -r requirements.txt
+                '''
+            }
+        }
+
+        stage('Code Validation') {
+            steps {
+                echo 'Validating Python code'
+
+                sh '''
+                    .venv/bin/python -m py_compile main.py
+                '''
+            }
+        }
+
+        stage('Unit Testing') {
+            steps {
+                echo 'Running Python test cases'
+
+                sh '''
+                    .venv/bin/python -m pytest -v tests/
+                '''
+            }
+        }
+
+        stage('Deploy to App Engine') {
+            steps {
+                echo 'Deploying application to App Engine'
+
+                sh '''
+                    gcloud app deploy app.yaml \
+                        --project="$GCP_PROJECT_ID" \
+                        --version="jenkins-${BUILD_NUMBER}" \
+                        --quiet
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Python CI/CD Pipeline SUCCESS!'
+        }
+
+        failure {
+            echo 'Python CI/CD Pipeline FAILED!'
+        }
+
+        always {
+            echo 'Pipeline execution completed.'
+        }
     }
 }
